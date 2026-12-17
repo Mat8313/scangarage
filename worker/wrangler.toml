@@ -10,7 +10,7 @@ DAILY_LIMIT = "30"
 GEMINI_MODELS = "gemini-3.8-flash,gemini-3.6-flash"
 # Adresse(s) de ton site, séparées par des virgules. Ex : "https://monpseudo.github.io"
 # Laisse vide ("") pour accepter toutes les origines (le code d'accès protège quand même).
-ALLOWED_ORIGINS = ""
+ALLOWED_ORIGINS = "https://mat8313.github.io"
 
 # Stockage des compteurs (quota / anti-bruteforce). Remplace l'id par celui affiché
 # par la commande : npx wrangler kv namespace create SCANS
