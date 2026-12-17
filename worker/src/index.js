@@ -1,62 +1,24 @@
 /**
  * ScanGarage — proxy Cloudflare Worker vers l'API Gemini.
  *
+ * Routes :
+ *  POST /scan   { images: [{ mime_type, image(base64) }] }  1 à 3 photos d'une même voiture
+ *  POST /specs  { make, model, generation?, trim? }           fiche d'une voiture nommée (correction manuelle)
+ *  GET  /health
+ *
  * - Détient la clé Gemini (secret GEMINI_API_KEY) : le front ne la voit jamais.
  * - Vérifie un code d'accès partagé (header X-Access-Code) contre le secret ACCESS_CODE
  *   (plusieurs codes possibles, séparés par des virgules).
- * - Limite : DAILY_LIMIT scans / jour / code (compteur dans KV).
- * - Anti-bruteforce : 20 codes faux / heure / IP.
+ * - Limite : DAILY_LIMIT requêtes / jour / code (compteur dans KV). Anti-bruteforce : 20 codes faux / heure / IP.
  * - Valide et nettoie la réponse du modèle avant de la renvoyer.
  */
+import { SCAN_SCHEMA, SPECS_SCHEMA, SCAN_PROMPT, specsPrompt, cleanScan, cleanSpecs, cleanName } from "../../shared/carSchema.js";
 
-const MAX_IMAGE_BYTES = 1_500_000; // base64 décodé, ~1024px WebP/JPEG tient largement
+const MAX_IMAGE_BYTES = 1_500_000;
+const MAX_IMAGES = 3;
+const MAX_BODY_BYTES = 7_000_000;
 const ALLOWED_MIME = new Set(["image/webp", "image/jpeg", "image/png"]);
-const BODY_TYPES = ["hatchback", "sedan", "wagon", "suv", "coupe", "convertible", "pickup", "van", "supercar"];
-const RARITIES = ["common", "uncommon", "rare", "epic", "legendary"];
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
-
-const SCHEMA = {
-  type: "object",
-  properties: {
-    is_real_car: { type: "boolean" },
-    looks_like_screen_or_print: { type: "boolean" },
-    make: { type: "string" },
-    model: { type: "string" },
-    generation: { type: "string" },
-    year_range: { type: "string" },
-    body_type: { type: "string", enum: BODY_TYPES },
-    color_name: { type: "string" },
-    color_hex: { type: "string" },
-    rarity: { type: "string", enum: RARITIES },
-    estimated_price_eur: { type: "integer" },
-    power_hp: { type: "integer" },
-    top_speed_kmh: { type: "integer" },
-    fun_fact: { type: "string" },
-    confidence: { type: "number", minimum: 0, maximum: 1 },
-  },
-  required: [
-    "is_real_car", "looks_like_screen_or_print", "make", "model", "generation", "year_range",
-    "body_type", "color_name", "color_hex", "rarity", "estimated_price_eur", "power_hp",
-    "top_speed_kmh", "fun_fact", "confidence",
-  ],
-};
-
-const PROMPT = `Tu es l'expert automobile de l'application ScanGarage.
-Analyse la photo et identifie la voiture principale (la plus grande / la plus centrée).
-
-Règles strictes :
-- N'essaie JAMAIS de lire, transcrire ou mentionner une plaque d'immatriculation, ni aucun texte permettant d'identifier une personne. Ignore-les complètement.
-- is_real_car = false si l'image ne montre pas une vraie voiture (jouet, maquette, dessin, moto, camion lourd, rien).
-- looks_like_screen_or_print = true si la photo semble prise sur un écran (pixels, moiré, reflets d'écran, bords de moniteur/téléphone) ou sur une impression/affiche/magazine.
-- make / model / generation : noms officiels (ex: "Peugeot", "208", "II (P21)").
-- year_range : ex "2019-2023".
-- color_hex : couleur de carrosserie dominante au format #RRGGBB.
-- rarity, du point de vue d'un passant en France : common (voiture courante), uncommon, rare, epic (sportive/luxe rare), legendary (hypercar, collection, exemplaire très rare).
-- estimated_price_eur : prix neuf approximatif (ou cote actuelle si ancienne), en euros, entier.
-- power_hp et top_speed_kmh : version la plus probable, entiers.
-- fun_fact : une anecdote courte et vraie, en français, 1 à 2 phrases.
-- confidence : ta certitude entre 0 et 1 sur make+model.
-Si ce n'est pas une voiture, remplis les champs texte avec "" et les nombres avec 0.`;
 
 export default {
   async fetch(request, env) {
@@ -65,13 +27,13 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === "/health") return json({ ok: true }, 200, cors);
-    if (url.pathname !== "/scan" || request.method !== "POST") return json({ error: "not_found" }, 404, cors);
+    const route = url.pathname === "/scan" ? "scan" : url.pathname === "/specs" ? "specs" : null;
+    if (!route || request.method !== "POST") return json({ error: "not_found" }, 404, cors);
     if (!cors["Access-Control-Allow-Origin"]) return json({ error: "origin_refusee" }, 403, cors);
 
     // --- Auth ---
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    const hour = new Date().toISOString().slice(0, 13);
-    const failKey = `fail:${ip}:${hour}`;
+    const failKey = `fail:${ip}:${new Date().toISOString().slice(0, 13)}`;
     const fails = Number((await env.SCANS.get(failKey)) || 0);
     if (fails >= 20) return json({ error: "trop_de_tentatives", message: "Trop de codes faux. Réessaie dans une heure." }, 429, cors);
 
@@ -84,71 +46,84 @@ export default {
 
     // --- Quota ---
     const limit = Number(env.DAILY_LIMIT || 30);
-    const day = new Date().toISOString().slice(0, 10);
-    const quotaKey = `quota:${await sha256(code)}:${day}`;
+    const quotaKey = `quota:${await sha256(code)}:${new Date().toISOString().slice(0, 10)}`;
     const used = Number((await env.SCANS.get(quotaKey)) || 0);
     if (used >= limit) {
-      return json({ error: "quota", message: `Limite de ${limit} scans atteinte pour aujourd'hui.`, remaining: 0 }, 429, cors);
+      return json({ error: "quota", message: `Limite de ${limit} analyses atteinte pour aujourd'hui.`, remaining: 0 }, 429, cors);
     }
 
     // --- Validation entrée ---
+    if (Number(request.headers.get("Content-Length") || 0) > MAX_BODY_BYTES) {
+      return json({ error: "trop_lourd", message: "Photos trop lourdes." }, 413, cors);
+    }
     let body;
     try {
       body = await request.json();
     } catch {
       return json({ error: "requete_invalide", message: "Corps JSON invalide." }, 400, cors);
     }
-    const mime = String(body?.mime_type || "");
-    const data = String(body?.image || "");
-    if (!ALLOWED_MIME.has(mime) || !/^[A-Za-z0-9+/=]+$/.test(data)) {
-      return json({ error: "image_invalide", message: "Image manquante ou format non supporté." }, 422, cors);
-    }
-    if ((data.length * 3) / 4 > MAX_IMAGE_BYTES) {
-      return json({ error: "image_trop_grande", message: "Image trop lourde." }, 413, cors);
+
+    let input;
+    if (route === "scan") {
+      // Compatibilité : ancien format à une image { mime_type, image }
+      const imgs = Array.isArray(body?.images) ? body.images : [body];
+      if (!imgs.length || imgs.length > MAX_IMAGES) {
+        return json({ error: "image_invalide", message: `Envoie entre 1 et ${MAX_IMAGES} photos.` }, 422, cors);
+      }
+      for (const im of imgs) {
+        const mime = String(im?.mime_type || "");
+        const data = String(im?.image || "");
+        if (!ALLOWED_MIME.has(mime) || !data || !/^[A-Za-z0-9+/=]+$/.test(data)) {
+          return json({ error: "image_invalide", message: "Image manquante ou format non supporté." }, 422, cors);
+        }
+        if ((data.length * 3) / 4 > MAX_IMAGE_BYTES) return json({ error: "image_trop_grande", message: "Image trop lourde." }, 413, cors);
+      }
+      input = {
+        parts: [{ type: "text", text: SCAN_PROMPT }, ...imgs.map((im) => ({ type: "image", data: im.image, mime_type: im.mime_type }))],
+        schema: SCAN_SCHEMA,
+      };
+    } else {
+      const car = { make: cleanName(body?.make, 40), model: cleanName(body?.model), generation: cleanName(body?.generation), trim: cleanName(body?.trim) };
+      if (!car.make || !car.model) return json({ error: "nom_invalide", message: "Indique au moins la marque et le modèle." }, 422, cors);
+      input = { parts: [{ type: "text", text: specsPrompt(car) }], schema: SPECS_SCHEMA };
     }
 
     // --- Appel Gemini (avec repli sur modèle de secours) ---
     const models = String(env.GEMINI_MODELS || "gemini-3.8-flash,gemini-3.6-flash").split(",").map((m) => m.trim()).filter(Boolean);
+    const thinking = String(env.THINKING_LEVEL || "high");
     let raw = null;
     let lastErr = "";
     for (const model of models) {
       try {
-        raw = await callGemini(env.GEMINI_API_KEY, model, mime, data);
+        raw = await callGemini(env.GEMINI_API_KEY, model, thinking, input);
         break;
       } catch (e) {
         lastErr = e.message;
         console.log(`Gemini ${model} échec: ${e.message}`);
       }
     }
-    if (!raw) {
-      return json({ error: "ia_indisponible", message: "L'IA ne répond pas, réessaie dans un instant." }, 502, cors, lastErr);
-    }
+    if (!raw) return json({ error: "ia_indisponible", message: "L'IA ne répond pas, réessaie dans un instant." }, 502, cors, lastErr);
 
-    // Le scan est compté dès que l'IA a répondu (même si la voiture est rejetée).
+    // Compté dès que l'IA a répondu (même si la voiture est rejetée).
     await env.SCANS.put(quotaKey, String(used + 1), { expirationTtl: 60 * 60 * 26 });
 
-    const result = sanitize(raw);
+    const result = route === "scan" ? cleanScan(raw) : cleanSpecs(raw);
     if (!result) return json({ error: "reponse_illisible", message: "Réponse de l'IA illisible, réessaie." }, 502, cors);
     return json({ result, remaining: limit - used - 1 }, 200, cors);
   },
 };
 
-/** Appel via l'Interactions API (API par défaut), puis repli sur generateContent (legacy). */
-async function callGemini(key, model, mime, data) {
+/** Interactions API (API par défaut de Gemini), puis repli sur generateContent (legacy). */
+async function callGemini(key, model, thinking, { parts, schema }) {
   const headers = { "Content-Type": "application/json", "x-goog-api-key": key };
-  const thinking = model.includes("3.8") ? "low" : "minimal";
-
   let res = await fetch(`${API_BASE}/interactions`, {
     method: "POST",
     headers: { ...headers, "Api-Revision": "2026-05-20" },
     body: JSON.stringify({
       model,
       store: false,
-      input: [
-        { type: "text", text: PROMPT },
-        { type: "image", data, mime_type: mime },
-      ],
-      response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
+      input: parts,
+      response_format: { type: "text", mime_type: "application/json", schema },
       generation_config: { thinking_level: thinking },
     }),
   });
@@ -157,18 +132,19 @@ async function callGemini(key, model, mime, data) {
     if (text) return parseJson(text);
   } else if (res.status === 401 || res.status === 403) {
     throw new Error(`auth ${res.status}`);
+  } else {
+    console.log(`interactions ${model} ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
 
-  // Repli : generateContent
   res = await fetch(`${API_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers,
     body: JSON.stringify({
-      contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: mime, data } }] }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: toOpenApiSchema(SCHEMA), temperature: 0.2 },
+      contents: [{ parts: parts.map((p) => (p.type === "text" ? { text: p.text } : { inline_data: { mime_type: p.mime_type, data: p.data } })) }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: toOpenApiSchema(schema) },
     }),
   });
-  if (!res.ok) throw new Error(`http ${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) throw new Error(`http ${res.status} ${(await res.text()).slice(0, 300)}`);
   const text = extractText(await res.json());
   if (!text) throw new Error("réponse vide");
   return parseJson(text);
@@ -188,54 +164,23 @@ export function extractText(r) {
     const t = fromContent(r.outputs);
     if (t) return t;
   }
-  const parts = r.candidates?.[0]?.content?.parts;
-  if (Array.isArray(parts)) return parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("");
+  const p = r.candidates?.[0]?.content?.parts;
+  if (Array.isArray(p)) return p.filter((x) => !x.thought && typeof x.text === "string").map((x) => x.text).join("");
   return "";
 }
 
 function parseJson(text) {
-  const cleaned = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  return JSON.parse(cleaned);
+  return JSON.parse(text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim());
 }
 
-function toOpenApiSchema(s) {
-  // generateContent (responseSchema) attend des types en MAJUSCULES et pas de minimum/maximum.
+/** generateContent (responseSchema) : types en MAJUSCULES, sans minimum/maximum/maxItems. */
+export function toOpenApiSchema(s) {
   const out = { type: s.type.toUpperCase() };
   if (s.enum) out.enum = s.enum;
-  if (s.properties) {
-    out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toOpenApiSchema(v)]));
-  }
+  if (s.items) out.items = toOpenApiSchema(s.items);
+  if (s.properties) out.properties = Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, toOpenApiSchema(v)]));
   if (s.required) out.required = s.required;
   return out;
-}
-
-/** La sortie du modèle est une donnée non fiable : on la valide et la borne. */
-export function sanitize(r) {
-  if (!r || typeof r !== "object") return null;
-  const str = (v, max = 80) => (typeof v === "string" ? v.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max) : "");
-  const int = (v, min, max) => {
-    const n = Math.round(Number(v));
-    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : 0;
-  };
-  const hex = /^#[0-9a-fA-F]{6}$/.test(r.color_hex) ? r.color_hex.toLowerCase() : "#8a8f98";
-  const conf = Number(r.confidence);
-  return {
-    is_real_car: r.is_real_car === true,
-    looks_like_screen_or_print: r.looks_like_screen_or_print === true,
-    make: str(r.make, 40),
-    model: str(r.model, 60),
-    generation: str(r.generation, 60),
-    year_range: str(r.year_range, 20),
-    body_type: BODY_TYPES.includes(r.body_type) ? r.body_type : "sedan",
-    color_name: str(r.color_name, 40),
-    color_hex: hex,
-    rarity: RARITIES.includes(r.rarity) ? r.rarity : "common",
-    estimated_price_eur: int(r.estimated_price_eur, 0, 100_000_000),
-    power_hp: int(r.power_hp, 0, 3000),
-    top_speed_kmh: int(r.top_speed_kmh, 0, 600),
-    fun_fact: str(r.fun_fact, 400),
-    confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0,
-  };
 }
 
 function corsHeaders(request, env) {

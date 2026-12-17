@@ -3,7 +3,7 @@ import { el, blobUrl, fmtEur, fmtInt, toast } from "../ui.js";
 import { listCars, deleteCar, addScan } from "../db.js";
 import { RARITIES, RARITY_LABEL, BODY_LABEL, rarityRank } from "../rarity.js";
 import { DEMO_CARS, demoPhoto } from "../demo.js";
-import { carHeader, carStats } from "./result.js";
+import { carHeader, carDetails, confidenceBar, shortStats } from "./carView.js";
 
 const filters = { make: "", rarity: "", body: "" };
 
@@ -109,7 +109,7 @@ export function mount(root) {
             el("img", { src: blobUrl(c.photo), alt: "", loading: "lazy" }),
             el("span.bar"),
             c.count > 1 && el("span.count", {}, `×${c.count}`),
-            el("div.meta", {}, el("div.m1", {}, c.data.make), el("div.m2", {}, c.data.model)),
+            el("div.meta", {}, el("div.m1", {}, c.data.make), el("div.m2", {}, c.data.model), el("div.m1", {}, shortStats(c.data))),
           ),
         ),
       ),
@@ -129,8 +129,8 @@ export function mount(root) {
           "div.body",
           {},
           ...carHeader(d),
-          carStats(d),
-          d.fun_fact && el("p.funfact", {}, d.fun_fact),
+          confidenceBar(d),
+          ...carDetails(d),
           el(
             "p.muted",
             { style: { fontSize: "14px" } },
@@ -141,7 +141,7 @@ export function mount(root) {
           el(
             "div.row-actions",
             {},
-            el("a.btn.cyan", { href: `#showroom/${c.id}`, onclick: () => sheet.remove() }, "Voir en 3D"),
+            el("button.btn.ghost", { onclick: () => sheet.remove() }, "Fermer"),
             el(
               "button.btn.danger",
               {
@@ -156,7 +156,6 @@ export function mount(root) {
               "Supprimer",
             ),
           ),
-          el("button.btn.ghost.block", { style: { marginTop: "10px" }, onclick: () => sheet.remove() }, "Fermer"),
         ),
       ),
     );

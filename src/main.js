@@ -3,11 +3,10 @@ import "@fontsource-variable/archivo";
 import "./styles.css";
 import { revokeBlobUrls } from "./ui.js";
 
-// Chaque écran est chargé à la demande (three.js n'est téléchargé que pour le showroom).
+// Chaque écran est chargé à la demande.
 const SCREENS = {
   scan: () => import("./screens/scan.js"),
   garage: () => import("./screens/garage.js"),
-  showroom: () => import("./screens/showroom.js"),
   profil: () => import("./screens/profile.js"),
 };
 
@@ -36,5 +35,5 @@ async function route() {
 window.addEventListener("hashchange", route);
 route();
 
-// Empêche le zoom double-tap / pinch de la page sur iOS (le showroom gère son propre pinch).
+// Empêche le zoom pinch de la page sur iOS.
 document.addEventListener("gesturestart", (e) => e.preventDefault());

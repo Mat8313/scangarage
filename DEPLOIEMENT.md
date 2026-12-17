@@ -96,7 +96,7 @@ npx wrangler secret put ACCESS_CODE
 
 Tape le ou les codes d'accès à donner à tes proches, séparés par des virgules, par exemple :
 `garage-matis,garage-lea,garage-tom`.
-Chaque code a sa propre limite de **30 scans par jour**. Choisis des codes difficiles à deviner.
+Chaque code a sa propre limite de **30 analyses par jour** (une photo supplémentaire ou une correction compte comme une analyse). Choisis des codes difficiles à deviner.
 
 **2.5. Vérifier**
 
@@ -181,7 +181,7 @@ Envoie à tes proches **l'adresse du site** et **leur code d'accès**.
 | Ce que tu vois | Que faire |
 |---|---|
 | « Code d'accès invalide » | Vérifie le code dans Profil. Pour changer les codes : `npx wrangler secret put ACCESS_CODE` dans le dossier `worker`. |
-| « Limite de 30 scans atteinte » | La limite revient le lendemain (minuit UTC). Pour la changer : modifie `DAILY_LIMIT` dans `worker/wrangler.toml` puis `npx wrangler deploy`. |
+| « Limite de 30 analyses atteinte » | La limite revient le lendemain (minuit UTC). Pour la changer : modifie `DAILY_LIMIT` dans `worker/wrangler.toml` puis `npx wrangler deploy`. |
 | « L'IA ne répond pas » | Vérifie la clé Gemini (refais `npx wrangler secret put GEMINI_API_KEY`). Pour voir les erreurs en direct : `npx wrangler tail` dans le dossier `worker`, puis fais un scan. |
 | « Mode démo » reste affiché | La variable `VITE_WORKER_URL` n'est pas prise en compte : vérifie l'étape 3.2, puis relance le workflow (étape 3.4). En dépannage, tu peux aussi coller l'adresse dans Profil → Réglage avancé. |
 | « Origine refusée » | L'adresse dans `ALLOWED_ORIGINS` ne correspond pas exactement à ton site (étape 4). |
