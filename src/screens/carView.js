@@ -52,8 +52,6 @@ function specGroup(title, rows) {
 export function carDetails(d) {
   const electric = d.fuel === "electrique" || d.fuel === "hybride_rechargeable";
   return [
-    d.visible_clues?.length &&
-      el("section.spec-group", {}, el("h3", {}, "Indices repérés sur la photo"), el("ul.clues", {}, d.visible_clues.map((c) => el("li", {}, c)))),
     specGroup("Moteur", [
       ["Motorisation", d.engine, true],
       ["Énergie", FUEL[d.fuel], true],

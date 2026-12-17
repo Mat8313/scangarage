@@ -13,7 +13,7 @@ Application web installable (PWA) : on vise une vraie voiture avec la caméra du
 | Écran | Ce qu'il fait |
 |---|---|
 | **Scan** | Flux caméra arrière en direct, viseur animé, bouton SCAN avec balayage et vibration. Pas d'import depuis la galerie. Position GPS optionnelle (arrondie à ~100 m, gardée sur le téléphone). |
-| **Résultat** | Carte de découverte animée selon la rareté. Certitude en %, indices repérés sur la photo (logo, phares, calandre…), fiche complète (moteur, performances, gabarit, prix neuf et cote). Si l'IA hésite, elle demande une photo d'un autre angle (jusqu'à 3) et réanalyse le tout. « Ce n'est pas ça ? » : 2 alternatives ou correction à la main, et la fiche est rechargée pour la bonne voiture. Refuse les écrans et les impressions. |
+| **Résultat** | Carte de découverte animée selon la rareté. Certitude en %, fiche complète (moteur, performances, gabarit, prix neuf et cote). Si l'IA hésite, elle demande une photo d'un autre angle (jusqu'à 3) et réanalyse le tout. « Ce n'est pas ça ? » : 2 alternatives ou correction à la main, et la fiche est rechargée pour la bonne voiture. Refuse les écrans et les impressions. |
 | **Garage** | Grille filtrable (marque, rareté, type), « X/∞ modèles scannés », valeur totale, voiture la plus rare. Même marque + modèle : le compteur ×N augmente au lieu de créer un doublon. |
 | **Profil** | Pseudo, code d'accès, mode démo, export / import JSON du garage. |
 
