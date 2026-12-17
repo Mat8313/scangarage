@@ -1,0 +1,23 @@
+# Configuration du Cloudflare Worker ScanGarage
+name = "scangarage-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Scans autorisés par jour et par code d'accès
+DAILY_LIMIT = "30"
+# Modèle(s) Gemini, dans l'ordre d'essai (le 2e sert de secours)
+GEMINI_MODELS = "gemini-3.8-flash,gemini-3.6-flash"
+# Adresse(s) de ton site, séparées par des virgules. Ex : "https://monpseudo.github.io"
+# Laisse vide ("") pour accepter toutes les origines (le code d'accès protège quand même).
+ALLOWED_ORIGINS = ""
+
+# Stockage des compteurs (quota / anti-bruteforce). Remplace l'id par celui affiché
+# par la commande : npx wrangler kv namespace create SCANS
+[[kv_namespaces]]
+binding = "SCANS"
+id = "938a642b07f440869e146806f0535f14"
+
+# Secrets (jamais dans ce fichier !) à définir avec :
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put ACCESS_CODE

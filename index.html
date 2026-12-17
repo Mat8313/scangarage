@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#140a24" />
+    <meta name="description" content="Scanne les voitures autour de toi et construis ton garage virtuel." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ScanGarage" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+    <title>ScanGarage</title>
+  </head>
+  <body>
+    <div id="app">
+      <main id="screen" aria-live="polite"></main>
+      <nav id="tabbar" aria-label="Navigation principale">
+        <a href="#scan" data-tab="scan"><span class="ico" aria-hidden="true">◎</span>Scan</a>
+        <a href="#garage" data-tab="garage"><span class="ico" aria-hidden="true">▦</span>Garage</a>
+        <a href="#showroom" data-tab="showroom"><span class="ico" aria-hidden="true">◈</span>Showroom</a>
+        <a href="#profil" data-tab="profil"><span class="ico" aria-hidden="true">☺</span>Profil</a>
+      </nav>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
