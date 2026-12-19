@@ -79,7 +79,7 @@ test("refuse sans code / mauvais code, puis bloque le bruteforce", async () => {
   assert.equal((await worker.fetch(req("/scan", { "X-Access-Code": "alpha" }), env)).status, 429);
 });
 
-test("scan multi-photos : envoie toutes les images, réflexion high, store false", async () => {
+test("scan multi-photos : envoie toutes les images, réflexion low, store false", async () => {
   const env = makeEnv();
   const calls = [];
   globalThis.fetch = async (url, init) => {
@@ -95,7 +95,7 @@ test("scan multi-photos : envoie toutes les images, réflexion high, store false
   assert.equal(j.remaining, 2);
   const sent = calls[0];
   assert.equal(sent.input.filter((p) => p.type === "image").length, 3);
-  assert.equal(sent.generation_config.thinking_level, "high");
+  assert.equal(sent.generation_config.thinking_level, "low");
   assert.equal(sent.store, false);
   assert.ok(sent.input[0].text.includes("plaque"));
 });

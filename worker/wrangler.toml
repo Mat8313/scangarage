@@ -9,7 +9,7 @@ DAILY_LIMIT = "30"
 # Modèle(s) Gemini, dans l'ordre d'essai (le 2e sert de secours)
 GEMINI_MODELS = "gemini-3.8-flash,gemini-3.6-flash"
 # Niveau de réflexion de l'IA : low, medium ou high (plus précis mais plus lent)
-THINKING_LEVEL = "high"
+THINKING_LEVEL = "low"
 # Adresse(s) de ton site, séparées par des virgules. Ex : "https://monpseudo.github.io"
 # Laisse vide ("") pour accepter toutes les origines (le code d'accès protège quand même).
 ALLOWED_ORIGINS = "https://mat8313.github.io"

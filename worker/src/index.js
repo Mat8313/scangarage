@@ -90,7 +90,7 @@ export default {
 
     // --- Appel Gemini (avec repli sur modèle de secours) ---
     const models = String(env.GEMINI_MODELS || "gemini-3.8-flash,gemini-3.6-flash").split(",").map((m) => m.trim()).filter(Boolean);
-    const thinking = String(env.THINKING_LEVEL || "high");
+    const thinking = String(env.THINKING_LEVEL || "low");
     let raw = null;
     let lastErr = "";
     for (const model of models) {

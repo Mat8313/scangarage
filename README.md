@@ -23,9 +23,9 @@ Application web installable (PWA) : on vise une vraie voiture avec la caméra du
 
 ```
 Téléphone (PWA)                     Cloudflare Worker                Google Gemini
-  1 à 3 photos WebP 1600 px    ──►  vérifie le code d'accès   ──►   gemini-3.8-flash
+  1 à 3 photos WebP 1024 px    ──►  vérifie le code d'accès   ──►   gemini-3.8-flash
   IndexedDB (garage + photos)       quota 30 scans/jour/code         (secours : 3.6-flash)
-                                    garde la clé GEMINI_API_KEY      réflexion « high », JSON strict
+                                    garde la clé GEMINI_API_KEY      réflexion « low », JSON strict 
                                ◄──  valide / nettoie la réponse ◄──
 ```
 

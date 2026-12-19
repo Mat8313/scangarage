@@ -9,7 +9,7 @@ async function post(path, payload) {
   if (!accessCode) throw new Error("Ajoute ton code d'accès dans l'onglet Profil.");
 
   const ctrl = new AbortController();
-  // L'IA réfléchit longtemps (niveau « high ») : on lui laisse jusqu'à 90 s.
+  // Marge large si Google est lent.
   const timer = setTimeout(() => ctrl.abort(), 90000);
   let res;
   try {

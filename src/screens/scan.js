@@ -89,7 +89,7 @@ export function mount(root) {
 
     try {
       gpsPromise ||= getPosition();
-      if (!noCamera) photos.push(await captureFrame(video, 1600));
+      if (!noCamera) photos.push(await captureFrame(video, 1024));
       const count = noCamera ? photos.length + 1 : photos.length;
       if (noCamera) photos.push(null); // mode démo sans caméra : pas de vraie photo
 
